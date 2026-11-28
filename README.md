@@ -78,4 +78,8 @@ The project has not been deployed to AWS.
 
 The goal of SignalOps AI is to demonstrate how serverless cloud architecture and AI-assisted analysis can help engineering teams organize incidents, understand potential causes, and follow structured investigation steps.
 
+## Architecture Diagram
+
+![SignalOps AI Architecture](docs/architecture.png)
+
 **Note:** The platform provides recommendations for human review; it does not autonomously remediate production incidents.

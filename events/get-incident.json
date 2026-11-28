@@ -1,0 +1,10 @@
+{
+    "path":  "/incidents/1c591802-af86-41bc-8259-6f1887cabbc7",
+    "pathParameters":  {
+                           "incidentId":  "1c591802-af86-41bc-8259-6f1887cabbc7"
+                       },
+    "headers":  {
+                    "x-api-key":  "local-test-api-key-123456789"
+                },
+    "httpMethod":  "GET"
+}

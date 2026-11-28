@@ -1,0 +1,8 @@
+{
+    "Records":  [
+                    {
+                        "body":  "{\"incidentId\":\"1c591802-af86-41bc-8259-6f1887cabbc7\",\"s3Key\":\"incidents/1c591802-af86-41bc-8259-6f1887cabbc7/raw.json\"}",
+                        "messageId":  "local-worker-test-001"
+                    }
+                ]
+}

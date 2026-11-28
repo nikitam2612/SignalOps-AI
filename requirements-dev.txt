@@ -1,0 +1,4 @@
+boto3>=1.34,<2
+openai>=1.30,<3
+pytest>=8,<9
+moto[dynamodb,s3,sqs]>=5,<6

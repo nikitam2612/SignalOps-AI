@@ -1,0 +1,175 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: SignalOps AI - serverless incident intelligence and triage
+
+Parameters:
+  ApiKey:
+    Type: String
+    NoEcho: true
+    MinLength: 24
+    Description: Long random key required in the x-api-key request header.
+
+  OpenAIApiKey:
+    Type: String
+    NoEcho: true
+    MinLength: 20
+    Description: OpenAI API key used by the asynchronous triage worker.
+
+  OpenAIModel:
+    Type: String
+    Default: gpt-4o-mini
+    Description: OpenAI model available to your account.
+
+  LocalAwsEndpoint:
+    Type: String
+    Default: ""
+    Description: Optional local AWS-compatible endpoint for development.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 30
+    MemorySize: 256
+    Tracing: Active
+    Environment:
+      Variables:
+        INCIDENTS_TABLE: !Ref IncidentsTable
+        RAW_BUCKET: !Ref RawIncidentsBucket
+        LOG_LEVEL: INFO
+
+Resources:
+  IncidentQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      # Six times the worker's 90-second Lambda timeout.
+      VisibilityTimeout: 540
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt IncidentDLQ.Arn
+        maxReceiveCount: 3
+
+  IncidentDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+
+  RawIncidentsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  IncidentsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: incidentId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: incidentId
+          KeyType: HASH
+      SSESpecification:
+        SSEEnabled: true
+
+  SubmitIncidentFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/submit/
+      Handler: app.handler
+      Timeout: 15
+      Environment:
+        Variables:
+          INCIDENT_QUEUE_URL: !Ref IncidentQueue
+          API_KEY: !Ref ApiKey
+          LOCAL_AWS_ENDPOINT_URL: !Ref LocalAwsEndpoint
+      Policies:
+        - S3WritePolicy:
+            BucketName: !Ref RawIncidentsBucket
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt IncidentQueue.QueueName
+        - DynamoDBWritePolicy:
+            TableName: !Ref IncidentsTable
+      Events:
+        SubmitIncident:
+          Type: Api
+          Properties:
+            Path: /incidents
+            Method: post
+
+  GetIncidentFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/get_incident/
+      Handler: app.handler
+      Timeout: 10
+      Environment:
+        Variables:
+          API_KEY: !Ref ApiKey
+          LOCAL_AWS_ENDPOINT_URL: !Ref LocalAwsEndpoint
+      Policies:
+        - DynamoDBReadPolicy:
+            TableName: !Ref IncidentsTable
+      Events:
+        GetIncident:
+          Type: Api
+          Properties:
+            Path: /incidents/{incidentId}
+            Method: get
+
+  TriageWorkerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: src/worker/
+      Handler: app.handler
+      Timeout: 90
+      MemorySize: 512
+      Environment:
+        Variables:
+          OPENAI_API_KEY: !Ref OpenAIApiKey
+          OPENAI_MODEL: !Ref OpenAIModel
+          PROCESSING_LEASE_SECONDS: "300"
+          LOCAL_ANALYSIS_MOCK: "false"
+          LOCAL_AWS_ENDPOINT_URL: !Ref LocalAwsEndpoint
+      Policies:
+        - SQSPollerPolicy:
+            QueueName: !GetAtt IncidentQueue.QueueName
+        - S3ReadPolicy:
+            BucketName: !Ref RawIncidentsBucket
+        - DynamoDBCrudPolicy:
+            TableName: !Ref IncidentsTable
+      Events:
+        IncidentQueueEvent:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt IncidentQueue.Arn
+            BatchSize: 1
+            FunctionResponseTypes:
+              - ReportBatchItemFailures
+
+Outputs:
+  ApiUrl:
+    Description: API Gateway endpoint
+    Value: !Sub https://${ServerlessRestApi}.execute-api.${AWS::Region}.amazonaws.com/Prod
+
+  QueueUrl:
+    Description: SQS queue URL
+    Value: !Ref IncidentQueue
+
+  DeadLetterQueueUrl:
+    Description: SQS dead-letter queue
+    Value: !Ref IncidentDLQ
+
+  IncidentsTableName:
+    Description: DynamoDB incidents table
+    Value: !Ref IncidentsTable
+
+  RawBucketName:
+    Description: S3 raw incident bucket
+    Value: !Ref RawIncidentsBucket

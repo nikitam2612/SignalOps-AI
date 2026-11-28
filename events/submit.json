@@ -1,0 +1,10 @@
+﻿{
+  "httpMethod": "POST",
+  "path": "/incidents",
+  "headers": {
+    "Content-Type": "application/json",
+    "x-api-key": "local-test-api-key-123456789"
+  },
+  "body": "{\"title\":\"Payment API outage\",\"service\":\"payment-api\",\"description\":\"Payment API is unavailable. Customers are experiencing timeout errors during checkout.\",\"environment\":\"production\",\"logs\":[\"Connection timeout after 30 seconds\",\"HTTP 503 Service Unavailable\"]}",
+  "isBase64Encoded": false
+}
